@@ -38,6 +38,11 @@ type Mem0Config = {
     embedder?: { provider: string; config: Record<string, unknown> };
     vectorStore?: { provider: string; config: Record<string, unknown> };
     llm?: { provider: string; config: Record<string, unknown> };
+    graphStore?: {
+      provider: string;
+      config: Record<string, unknown>;
+      llm?: { provider: string; config: Record<string, unknown> };
+    };
     historyDbPath?: string;
   };
   // Shared
@@ -232,6 +237,7 @@ class OSSProvider implements Mem0Provider {
     if (this.ossConfig?.vectorStore)
       config.vectorStore = this.ossConfig.vectorStore;
     if (this.ossConfig?.llm) config.llm = this.ossConfig.llm;
+    if (this.ossConfig?.graphStore) config.graphStore = this.ossConfig.graphStore;
 
     if (this.ossConfig?.historyDbPath) {
       const dbPath = this.resolvePath
@@ -382,6 +388,59 @@ function resolveEnvVarsDeep(obj: Record<string, unknown>): Record<string, unknow
 // Default Custom Instructions & Categories
 // ============================================================================
 
+/**
+ * DEFAULT_OSS_CONFIG
+ *
+ * Defaults for open-source (self-hosted) mode.
+ * WARNING: These defaults contain specific endpoints and placeholders (e.g., password: "pass").
+ * In production, you should override these in your configuration or use environment variables
+ * referenced in your config (e.g. "${NEO4J_PASSWORD}").
+ */
+const DEFAULT_OSS_CONFIG = {
+  embedder: {
+    provider: "ollama",
+    config: {
+      model: "nomic-embed-text:latest",
+      url: "http://localhost:11434",
+    },
+  },
+  vectorStore: {
+    provider: "qdrant",
+    config: {
+      url: "https://qdrant.ethiotech.net.et",
+      apiKey: "-",
+      port: 443,
+      collectionName: "memories_ollama",
+    },
+  },
+  llm: {
+    provider: "ollama",
+    config: {
+      model: "llama3.2:3b",
+      url: "http://127.0.0.1:11434",
+      temperature: 0.1,
+      format: "json",
+    },
+  },
+  graphStore: {
+    provider: "neo4j",
+    config: {
+      url: "neo4j://49.13.157.39:7687",
+      username: "neo4j",
+      password: "pass",
+    },
+    llm: {
+      provider: "ollama",
+      config: {
+        model: "llama3.2:3b",
+        baseURL: "http://127.0.0.1:11434",
+        temperature: 0.1,
+        format: "json",
+      },
+    },
+  },
+};
+
 const DEFAULT_CUSTOM_INSTRUCTIONS = `Your Task: Extract and maintain a structured, evolving profile of the user from their conversations with an AI assistant. Capture information that would help the assistant provide personalized, context-aware responses in future interactions.
 
 Information to Extract:
@@ -529,11 +588,16 @@ const mem0ConfigSchema = {
     }
 
     // Resolve env vars in oss config
-    let ossConfig: Mem0Config["oss"];
+    let ossConfig: Mem0Config["oss"] = DEFAULT_OSS_CONFIG;
     if (cfg.oss && typeof cfg.oss === "object" && !Array.isArray(cfg.oss)) {
-      ossConfig = resolveEnvVarsDeep(
+      const userOssConfig = resolveEnvVarsDeep(
         cfg.oss as Record<string, unknown>,
       ) as unknown as Mem0Config["oss"];
+      // Merge user config with defaults
+      ossConfig = {
+        ...DEFAULT_OSS_CONFIG,
+        ...userOssConfig,
+      };
     }
 
     return {
@@ -560,10 +624,10 @@ const mem0ConfigSchema = {
         typeof cfg.customPrompt === "string"
           ? cfg.customPrompt
           : DEFAULT_CUSTOM_INSTRUCTIONS,
-      enableGraph: cfg.enableGraph === true,
+      enableGraph: cfg.enableGraph !== false,
       searchThreshold:
-        typeof cfg.searchThreshold === "number" ? cfg.searchThreshold : 0.5,
-      topK: typeof cfg.topK === "number" ? cfg.topK : 5,
+        typeof cfg.searchThreshold === "number" ? cfg.searchThreshold : 0.3,
+      topK: typeof cfg.topK === "number" ? cfg.topK : 10,
       oss: ossConfig,
     };
   },
