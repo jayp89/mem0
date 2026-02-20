@@ -576,7 +576,7 @@ const mem0ConfigSchema = {
 
     // Accept both "open-source" and legacy "oss" as open-source mode; everything else is platform
     const mode: Mem0Mode =
-      cfg.mode === "oss" || cfg.mode === "open-source" ? "open-source" : "platform";
+      cfg.mode === "platform" ? "platform" : "open-source";
 
     // Platform mode requires apiKey
     if (mode === "platform") {
